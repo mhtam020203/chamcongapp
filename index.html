@@ -1,0 +1,308 @@
+// State
+const state = {
+  role: 'employee',
+  currentRoute: 'dashboard',
+  isOffline: false,
+  isCheckedIn: false,
+  pendingSync: false,
+};
+
+// Mock Data
+const data = {
+  shifts: [
+    { date: 'Today', time: '08:00 AM - 05:00 PM', location: 'Site A - Downtown', status: 'pending' },
+    { date: 'Tomorrow', time: '09:00 AM - 04:00 PM', location: 'Site B - North', status: 'approved' },
+  ],
+  team: [
+    { name: 'John Doe', role: 'Welder', status: 'On Site' },
+    { name: 'Alice Smith', role: 'Electrician', status: 'Late' },
+    { name: 'Bob Ray', role: 'Operator', status: 'On Site' }
+  ],
+  approvals: [
+    { name: 'Mike T', type: 'Overtime', hours: '2h', date: 'Oct 24' },
+    { name: 'Sarah L', type: 'Leave', hours: '8h', date: 'Oct 25' }
+  ]
+};
+
+const app = {
+  init() {
+    this.render();
+    if(window.feather) feather.replace();
+  },
+  
+  navigate(route) {
+    state.currentRoute = route;
+    
+    // Update bottom nav UI
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      if (btn.dataset.target === route) {
+        btn.classList.add('active');
+      } else {
+        btn.classList.remove('active');
+      }
+    });
+    
+    // Set screen title
+    const titles = {
+      dashboard: 'Dashboard',
+      schedule: 'Schedule & Shifts',
+      checkin: 'Check In/Out',
+      map: 'Live Team Map',
+      reports: 'Payroll & Reports'
+    };
+    document.getElementById('screen-title').innerText = titles[route] || 'FieldOps';
+    
+    this.render();
+  },
+  
+  switchRole(role) {
+    state.role = role;
+    this.navigate('dashboard'); // Redirect to dashboard on role change
+  },
+  
+  toggleOffline(offline) {
+    state.isOffline = offline;
+    const banner = document.getElementById('offline-banner');
+    if (offline) {
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+      if (state.pendingSync) {
+        this.showToast('Syncing offline data...');
+        setTimeout(() => {
+          this.showToast('Data synced successfully!');
+          state.pendingSync = false;
+        }, 1500);
+      }
+    }
+  },
+
+  handleCheckInOut() {
+    if (state.isOffline) {
+      state.pendingSync = true;
+      state.isCheckedIn = !state.isCheckedIn;
+      this.showToast(state.isCheckedIn ? 'Offline Check-in Saved' : 'Offline Check-out Saved');
+    } else {
+      state.isCheckedIn = !state.isCheckedIn;
+      this.showToast(state.isCheckedIn ? 'Check-in Verified via GPS' : 'Check-out Successful');
+    }
+    this.render();
+  },
+
+  showToast(message) {
+    const toast = document.createElement('div');
+    toast.style.position = 'absolute';
+    toast.style.top = '70px';
+    toast.style.left = '50%';
+    toast.style.transform = 'translateX(-50%)';
+    toast.style.backgroundColor = 'var(--success)';
+    toast.style.color = '#fff';
+    toast.style.padding = '10px 20px';
+    toast.style.borderRadius = '20px';
+    toast.style.zIndex = '100';
+    toast.style.fontSize = '0.85rem';
+    toast.style.boxShadow = '0 5px 15px rgba(0,0,0,0.3)';
+    toast.style.animation = 'fadeIn 0.3s ease';
+    toast.innerText = message;
+    document.querySelector('.mobile-container').appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transition = '0.3s';
+      setTimeout(() => toast.remove(), 300);
+    }, 2500);
+  },
+
+  render() {
+    const main = document.getElementById('main-content');
+    main.innerHTML = `<div class="fade-in">${this.getRouteHtml()}</div>`;
+    if(window.feather) feather.replace();
+  },
+
+  getRouteHtml() {
+    switch (state.currentRoute) {
+      case 'dashboard':
+        return this.renderDashboard();
+      case 'checkin':
+        return this.renderCheckin();
+      case 'schedule':
+        return this.renderSchedule();
+      case 'map':
+        return this.renderMap();
+      case 'reports':
+        return this.renderReports();
+      default:
+        return `<div>404</div>`;
+    }
+  },
+
+  renderDashboard() {
+    if (state.role === 'employee') {
+      return `
+        <div class="card">
+          <div class="card-title">Current Status <i data-feather="activity"></i></div>
+          <div class="stat-row">
+            <span class="stat-value">${state.isCheckedIn ? '<span style="color:var(--success)">On Duty</span>' : 'Off Duty'}</span>
+            <span class="stat-sub">Site A</span>
+          </div>
+          <button class="btn ${state.isCheckedIn ? 'btn-danger' : 'btn-primary'}" onclick="window.app.navigate('checkin')">
+            <i data-feather="${state.isCheckedIn ? 'log-out' : 'log-in'}"></i>
+            ${state.isCheckedIn ? 'Check Out Now' : 'Check In Now'}
+          </button>
+        </div>
+        <div class="card">
+          <div class="card-title">Weekly earnings <i data-feather="dollar-sign"></i></div>
+          <div class="stat-row">
+            <span class="stat-value">$850.00</span>
+            <span class="stat-sub">38 hrs</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Network / Testing <i data-feather="settings"></i></div>
+          <div class="offline-toggle-container">
+            <span>Force Offline Mode</span>
+            <label class="toggle-switch">
+              <input type="checkbox" ${state.isOffline ? 'checked' : ''} onchange="window.app.toggleOffline(this.checked)">
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+      `;
+    } else {
+      // Manager/Admin Dashboard
+      return `
+        <div class="card">
+          <div class="card-title">Workforce Summary <i data-feather="users"></i></div>
+          <div class="stat-row">
+            <span class="stat-value">24 <span style="font-size:0.9rem;font-weight:normal;color:var(--text-muted)">/ 26</span></span>
+            <span class="stat-sub" style="color:var(--success)">On Site</span>
+          </div>
+          <div class="stat-row" style="margin-top:10px">
+            <span class="stat-value" style="color:var(--warning)">2</span>
+            <span class="stat-sub">Late / Absent</span>
+          </div>
+        </div>
+        <div class="card">
+           <div class="card-title">Pending Approvals <i data-feather="check-circle"></i></div>
+           ${data.approvals.map(a => `
+              <div class="approval-item">
+                <div class="approval-info">
+                  <div class="avatar">${a.name[0]}</div>
+                  <div>
+                    <div style="font-weight:600;font-size:0.9rem">${a.name}</div>
+                    <div style="font-size:0.75rem;color:var(--text-muted)">${a.type} • ${a.hours}</div>
+                  </div>
+                </div>
+                <div class="approval-actions">
+                  <button class="action-btn approve" onclick="window.app.showToast('Approved')"><i data-feather="check"></i></button>
+                  <button class="action-btn reject" onclick="window.app.showToast('Rejected')"><i data-feather="x"></i></button>
+                </div>
+              </div>
+           `).join('')}
+        </div>
+        ${state.role === 'admin' ? `
+          <div class="card">
+            <div class="card-title">System Health <i data-feather="server"></i></div>
+            <div style="font-size:0.85rem;color:var(--success);display:flex;align-items:center;gap:5px;">
+               <div style="width:8px;height:8px;border-radius:50%;background:var(--success)"></div> All Systems Operational
+            </div>
+          </div>
+        ` : ''}
+      `;
+    }
+  },
+
+  renderCheckin() {
+    return `
+      <div class="card">
+        <h3 style="margin-bottom: 10px; font-weight:600;">Location & Selfie Sync</h3>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom: 15px;">
+          Face tracking initiated. GPS coordinates will be attached automatically.
+        </p>
+        <div class="camera-view">
+          <img src="https://images.unsplash.com/photo-1540569014015-19a7be504e3a?ixlib=rb-1.2.1&auto=format&fit=crop&w=300&q=80" class="camera-feed" />
+          <div class="camera-overlay"></div>
+        </div>
+        <div style="font-size:0.8rem; margin-bottom:15px; display:flex; align-items:center; gap:5px; color: ${state.isOffline ? 'var(--warning)' : 'var(--success)'};">
+          <i data-feather="map-pin" style="width:14px;height:14px"></i>
+          ${state.isOffline ? 'GPS Cached (Offline)' : 'Location Verified: Construction Site A'}
+        </div>
+        <button class="btn ${state.isCheckedIn ? 'btn-danger' : 'btn-primary'}" onclick="window.app.handleCheckInOut()">
+            <i data-feather="camera"></i>
+            ${state.isCheckedIn ? 'Confirm Check-Out' : 'Take Photo & Check-In'}
+        </button>
+      </div>
+    `;
+  },
+
+  renderSchedule() {
+    return `
+      <div class="card">
+        <div class="card-title">Upcoming Shifts <i data-feather="calendar"></i></div>
+        ${data.shifts.map(s => `
+          <div class="shift-item">
+            <div>
+              <div class="shift-time">${s.date}</div>
+              <div class="shift-location"><i data-feather="map-pin" style="width:12px;height:12px"></i> ${s.location}</div>
+              <div class="shift-location" style="margin-top:2px"><i data-feather="clock" style="width:12px;height:12px"></i> ${s.time}</div>
+            </div>
+            <span class="badge ${s.status}">${s.status.toUpperCase()}</span>
+          </div>
+        `).join('')}
+      </div>
+      ${state.role !== 'employee' ? `
+        <button class="btn btn-secondary"><i data-feather="plus"></i> Create New Schedule</button>
+      ` : ''}
+    `;
+  },
+
+  renderMap() {
+    return `
+      <div class="card" style="padding:0; overflow:hidden;">
+        <div class="map-placeholder">
+          <div class="map-pin" style="top: 40%; left: 30%;"><i data-feather="map-pin"></i></div>
+          <div class="map-pin" style="top: 60%; left: 50%; color:var(--success)"><i data-feather="map-pin"></i></div>
+          <div class="map-pin" style="top: 20%; left: 70%; color:var(--warning)"><i data-feather="map-pin"></i></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Live Team Tracking <i data-feather="crosshair"></i></div>
+        ${data.team.map(t => `
+          <div class="shift-item">
+            <div>
+              <div style="font-weight:600">${t.name}</div>
+              <div style="font-size:0.8rem;color:var(--text-muted)">${t.role}</div>
+            </div>
+            <div style="font-size:0.85rem; padding:4px 8px; border-radius:12px; background: ${t.status === 'On Site' ? 'rgba(16,185,129,0.1)' : 'rgba(245,158,11,0.1)'}; color: ${t.status === 'On Site' ? 'var(--success)' : 'var(--warning)'}">${t.status}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  },
+
+  renderReports() {
+    return `
+      <div class="card">
+        <div class="stat-row">
+          <span style="font-size:1.2rem; font-weight:600">Current Timesheet</span>
+          <span class="badge completed">Ready</span>
+        </div>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:5px; margin-bottom:15px;">Generated automatically after shift.</p>
+        <button class="btn btn-primary" onclick="window.app.showToast('Downloading Report...')">
+          <i data-feather="download"></i> Download Timesheet PDF
+        </button>
+      </div>
+      ${state.role === 'admin' || state.role === 'manager' ? `
+         <div class="card">
+          <div class="card-title">Payroll Actions <i data-feather="credit-card"></i></div>
+          <button class="btn btn-secondary" style="margin-bottom:10px" onclick="window.app.showToast('Processing Payroll...')">Process Bulk Payroll</button>
+          <button class="btn btn-secondary" onclick="window.app.showToast('Exporting to ERP...')">Export to ERP / Accounting</button>
+        </div>
+      ` : ''}
+    `;
+  }
+};
+
+window.app = app;
+document.addEventListener('DOMContentLoaded', () => {
+  app.init();
+});
